@@ -1,0 +1,82 @@
+site: duckduckgo
+name: search
+description: Search DuckDuckGo (Expert Level DOM Extraction)
+domain: duckduckgo.com
+strategy: public
+browser: true
+
+args:
+  keyword:
+    type: str
+    required: true
+    positional: true
+    description: Search query keyword
+  limit:
+    type: int
+    default: 10
+    description: "Number of results to extract"
+
+columns: [type, title, url, snippet]
+
+pipeline:
+  - navigate:
+      url: "https://duckduckgo.com/?q=${{ args.keyword | urlencode }}"
+      settleMs: 3500
+
+  - evaluate: |
+      (function() {
+        var results = [];
+        var seenUrls = {};
+        
+        // 核心结果区块匹配
+        var articles = document.querySelectorAll('article[data-testid="result"]');
+        
+        for (var i = 0; i < articles.length; i++) {
+          var article = articles[i];
+          
+          // 向上溯源或精准定位链接层
+          var linkEl = article.querySelector('a[data-testid="result-title-a"]');
+          if (!linkEl) continue;
+          
+          var href = linkEl.href || '';
+          
+          // 防御性过滤：只提取外部有效链接，并全局去重
+          if (!href.match(/^https?:\/\//)) continue;
+          if (href.indexOf('duckduckgo.com') !== -1) continue; 
+          if (seenUrls[href]) continue;
+          seenUrls[href] = true;
+
+          var titleText = linkEl.textContent.trim();
+          var snippetText = '';
+
+          // 1. 优先尝试标准 snippet 容器
+          var snippetContainer = article.querySelector('div[data-result="snippet"]');
+          if (snippetContainer) {
+            snippetText = snippetContainer.textContent.trim();
+          } 
+          
+          // 2. 贪心容错回退机制（类 Google 适配器的 length 策略）
+          if (snippetText.length < 20) {
+            var candidates = article.querySelectorAll('span, div');
+            for (var k = 0; k < candidates.length; k++) {
+              var text = candidates[k].textContent.trim();
+              // 排除太短没有语义的标签、太长的脏文本、以及重复的标题
+              if (text.length < 40 || text.length > 500) continue;
+              if (text === titleText) continue;
+              if (new RegExp('https?://').test(text.slice(0, 60))) continue;
+              
+              snippetText = text;
+              break;
+            }
+          }
+
+          results.push({
+            type: 'result',
+            title: titleText,
+            url: href,
+            snippet: snippetText.slice(0, 300)
+          });
+        }
+        
+        return results;
+      })()

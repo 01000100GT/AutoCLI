@@ -1,0 +1,23 @@
+site: jpholdertest
+name: posts
+description: 获取JSONPlaceholder的帖子列表数据
+domain: jsonplaceholder.typicode.com
+strategy: public
+browser: false
+
+args:
+  limit:
+    type: int
+    default: 20
+
+columns: [rank, id, title, body, user_id]
+
+pipeline:
+  - fetch:
+      url: "https://jsonplaceholder.typicode.com/posts?_limit=${{ args.limit | default(20) }}"
+  - map:
+      rank: "${{ item.id }}"
+      id: "${{ item.id }}"
+      title: "${{ item.title }}"
+      body: "${{ item.body }}"
+      user_id: "${{ item.userId }}"
