@@ -1,0 +1,38 @@
+# Adapter logic derived from OpenCLI (https://github.com/jackwener/opencli)
+# Original author: jackwener | License: Apache-2.0
+site: chatgpt-web
+name: send
+description: Send a message to ChatGPT Web without waiting
+domain: chatgpt.com
+strategy: cookie
+browser: true
+
+args:
+  text:
+    positional: true
+    type: string
+    required: true
+    description: Message to send
+
+columns: [Status]
+
+pipeline:
+  - navigate: https://chatgpt.com/
+  - wait: 2
+  - evaluate: |
+      (async () => {
+        const text = ${{ args.text | json }};
+        const composer = document.querySelector('#prompt-textarea');
+        if (!composer) return [{ Status: 'Error: Could not find ChatGPT input element' }];
+
+        composer.focus();
+        document.execCommand('insertText', false, text);
+        composer.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 500));
+
+        const sendBtn = document.querySelector('button[data-testid="send-button"]');
+        if (sendBtn) sendBtn.click();
+        else composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+
+        return [{ Status: 'Success' }];
+      })()

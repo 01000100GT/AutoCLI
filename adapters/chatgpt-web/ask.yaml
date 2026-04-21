@@ -1,0 +1,93 @@
+# Adapter logic derived from OpenCLI (https://github.com/jackwener/opencli)
+# Original author: jackwener | License: Apache-2.0
+site: chatgpt-web
+name: ask
+description: Send a prompt and wait for the ChatGPT Web response
+domain: chatgpt.com
+strategy: cookie
+browser: true
+timeoutSeconds: 300
+
+args:
+  text:
+    positional: true
+    type: string
+    required: true
+    description: Prompt to send
+  timeout:
+    type: int
+    default: 120
+    description: Max seconds to wait
+
+columns: [Role, Text]
+
+pipeline:
+  - navigate: https://chatgpt.com/
+  - wait: 2
+  - evaluate: |
+      (async () => {
+        const text = ${{ args.text | json }};
+        const timeout = ${{ args.timeout }} || 120;
+
+        // Find composer
+        const composer = document.querySelector('#prompt-textarea');
+        if (!composer) return [{ Role: 'System', Text: 'Could not find ChatGPT input element' }];
+
+        composer.focus();
+        document.execCommand('insertText', false, text);
+        composer.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 500));
+
+        // Click send
+        const sendBtn = document.querySelector('button[data-testid="send-button"]');
+        if (sendBtn) sendBtn.click();
+        else composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+
+        await new Promise(r => setTimeout(r, 1500));
+
+        // Poll for response
+        const pollInterval = 2;
+        const maxPolls = Math.ceil(timeout / pollInterval);
+        let lastCandidate = '';
+        let stableCount = 0;
+
+        for (let i = 0; i < maxPolls; i++) {
+          await new Promise(r => setTimeout(r, pollInterval * 1000));
+          
+          // Check for the stop generating button to see if it's still streaming
+          const isStreaming = document.querySelector('button[aria-label="Stop generating"]');
+          if (isStreaming) {
+             stableCount = 0; // reset stable count if still streaming
+             continue;
+          }
+          
+          const msgs = document.querySelectorAll('[data-message-author-role="assistant"] .markdown');
+          if (msgs.length === 0) continue;
+          
+          const lastMsg = msgs[msgs.length - 1];
+          const candidate = (lastMsg.innerText || '').trim();
+          if (!candidate) continue;
+          
+          if (candidate === lastCandidate) { 
+            stableCount++; 
+          } else { 
+            lastCandidate = candidate; 
+            stableCount = 1; 
+          }
+          
+          // Stop polling if we have two stable reads and it's not streaming
+          if (stableCount >= 2 && !document.querySelector('button[aria-label="Stop generating"]')) break;
+        }
+
+        if (!lastCandidate) {
+          return [
+            { Role: 'User', Text: text },
+            { Role: 'System', Text: 'No response within ' + timeout + 's. ChatGPT may still be generating.' },
+          ];
+        }
+
+        return [
+          { Role: 'User', Text: text },
+          { Role: 'Assistant', Text: lastCandidate },
+        ];
+      })()

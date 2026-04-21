@@ -1,0 +1,23 @@
+# Adapter logic derived from OpenCLI (https://github.com/jackwener/opencli)
+# Original author: jackwener | License: Apache-2.0
+site: chatgpt-web
+name: new
+description: Open a new chat in ChatGPT Web
+domain: chatgpt.com
+strategy: cookie
+browser: true
+
+columns: [Status]
+
+pipeline:
+  - navigate: https://chatgpt.com/
+  - wait: 2
+  - evaluate: |
+      (async () => {
+        const newChatBtn = document.querySelector('a[href="/"]');
+        if (newChatBtn) {
+           newChatBtn.click();
+           return [{ Status: 'Success' }];
+        }
+        return [{ Status: 'Error: New chat button not found' }];
+      })()

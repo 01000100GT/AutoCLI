@@ -1,0 +1,21 @@
+# Adapter logic derived from OpenCLI (https://github.com/jackwener/opencli)
+# Original author: jackwener | License: Apache-2.0
+site: chatgpt-web
+name: read
+description: Read the last visible message from ChatGPT Web
+domain: chatgpt.com
+strategy: cookie
+browser: true
+
+columns: [Role, Text]
+
+pipeline:
+  - navigate: https://chatgpt.com/
+  - wait: 2
+  - evaluate: |
+      (function() {
+        const msgs = document.querySelectorAll('[data-message-author-role="assistant"] .markdown');
+        if (msgs.length === 0) return [{ Role: 'System', Text: 'No assistant messages found.' }];
+        const lastMsg = msgs[msgs.length - 1];
+        return [{ Role: 'Assistant', Text: (lastMsg.innerText || '').trim() }];
+      })()
